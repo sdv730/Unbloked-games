@@ -1,0 +1,317 @@
+
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON DODGE</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #080817;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  overflow: hidden;
+}
+
+h1 {
+  color: #00f7ff;
+  font-size: 38px;
+  text-shadow: 0 0 15px #00f7ff;
+  margin: 15px;
+}
+
+#stats {
+  display: flex;
+  justify-content: center;
+  gap: 35px;
+  font-size: 19px;
+  margin: 10px;
+}
+
+canvas {
+  display: block;
+  margin: 10px auto;
+  background: #101027;
+  border: 2px solid #00f7ff;
+  box-shadow: 0 0 20px #00f7ff55;
+  max-width: 95vw;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5,5,20,0.94);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  z-index: 10;
+}
+
+.overlay h2 {
+  color: #00f7ff;
+  font-size: 45px;
+  text-shadow: 0 0 20px #00f7ff;
+}
+
+.overlay p { color: #bbb; }
+
+button {
+  background: #00eaff;
+  border: 0;
+  padding: 14px 30px;
+  width: 200px;
+  font-size: 18px;
+  font-weight: bold;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+button:hover {
+  background: white;
+  transform: scale(1.05);
+}
+
+.hidden { display: none !important; }
+</style>
+</head>
+
+<body>
+
+<h1>NEON DODGE</h1>
+
+<div id="stats">
+  <span>⭐ Score: <b id="score">0</b></span>
+  <span>🏆 Best: <b id="best">0</b></span>
+</div>
+
+<canvas id="game" width="600" height="420"></canvas>
+
+<!-- START MENU -->
+<div id="overlay" class="overlay">
+  <h2>NEON DODGE</h2>
+  <p>Undvik blocken och försök slå rekordet!</p>
+  <p>Styr med WASD eller piltangenterna.</p>
+  <button onclick="startGame()">PLAY NOW</button>
+</div>
+
+<!-- PAUSE MENU -->
+<div id="pauseMenu" class="overlay hidden">
+  <h2>PAUSED</h2>
+  <p>Game is paused</p>
+  <button onclick="resumeGame()">RESUME</button>
+  <button onclick="startGame()">RESTART</button>
+  <button onclick="goMainMenu()">MAIN MENU</button>
+  <p>Press ESC to continue</p>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player, blocks, score, running, paused;
+let speed, keys, spawnTimer = 0;
+let best = Number(localStorage.getItem("neonBest")) || 0;
+
+document.getElementById("best").textContent = best;
+
+function reset() {
+  player = { x: 280, y: 350, size: 25, speed: 5 };
+  blocks = [];
+  score = 0;
+  speed = 2.5;
+  spawnTimer = 0;
+  keys = {};
+}
+
+function startGame() {
+  reset();
+
+  running = true;
+  paused = false;
+
+  document.getElementById("overlay").classList.add("hidden");
+  document.getElementById("pauseMenu").classList.add("hidden");
+
+  requestAnimationFrame(loop);
+}
+
+function resumeGame() {
+  if (!running || !paused) return;
+
+  paused = false;
+  document.getElementById("pauseMenu").classList.add("hidden");
+
+  requestAnimationFrame(loop);
+}
+
+function goMainMenu() {
+  running = false;
+  paused = false;
+
+  document.getElementById("pauseMenu").classList.add("hidden");
+
+  document.getElementById("overlay").innerHTML = `
+    <h2>NEON DODGE</h2>
+    <p>Undvik blocken och slå rekordet!</p>
+    <button onclick="startGame()">PLAY NOW</button>
+  `;
+
+  document.getElementById("overlay").classList.remove("hidden");
+}
+
+// KEYBOARD
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+
+    if (paused) {
+      resumeGame();
+    } else if (running) {
+      paused = true;
+      document.getElementById("pauseMenu").classList.remove("hidden");
+    }
+    return;
+  }
+
+  keys[e.key.toLowerCase()] = true;
+
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) {
+    e.preventDefault();
+  }
+});
+
+document.addEventListener("keyup", e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// SPAWN BLOCKS
+function spawnBlock() {
+  blocks.push({
+    x: Math.random() * (canvas.width - 30),
+    y: -30,
+    size: 20 + Math.random() * 25
+  });
+}
+
+// UPDATE
+function update() {
+  if (keys["arrowleft"] || keys["a"]) player.x -= player.speed;
+  if (keys["arrowright"] || keys["d"]) player.x += player.speed;
+  if (keys["arrowup"] || keys["w"]) player.y -= player.speed;
+  if (keys["arrowdown"] || keys["s"]) player.y += player.speed;
+
+  player.x = Math.max(0, Math.min(canvas.width-player.size, player.x));
+  player.y = Math.max(0, Math.min(canvas.height-player.size, player.y));
+
+  spawnTimer++;
+
+  if (spawnTimer > Math.max(12, 38 - speed * 3)) {
+    spawnBlock();
+    spawnTimer = 0;
+  }
+
+  blocks.forEach(b => {
+    b.y += speed;
+
+    if (
+      player.x < b.x + b.size &&
+      player.x + player.size > b.x &&
+      player.y < b.y + b.size &&
+      player.y + player.size > b.y
+    ) {
+      endGame();
+    }
+  });
+
+  blocks = blocks.filter(b => b.y < canvas.height + 30);
+
+  score++;
+  speed += 0.0015;
+
+  document.getElementById("score").textContent = Math.floor(score / 5);
+}
+
+// DRAW
+function draw() {
+  ctx.fillStyle = "#101027";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = "#202044";
+
+  for (let x = 0; x < canvas.width; x += 40) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y < canvas.height; y += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+
+  ctx.shadowBlur = 20;
+  ctx.shadowColor = "#00f7ff";
+  ctx.fillStyle = "#00f7ff";
+  ctx.fillRect(player.x, player.y, player.size, player.size);
+
+  blocks.forEach(b => {
+    ctx.shadowColor = "#ff2266";
+    ctx.fillStyle = "#ff2266";
+    ctx.fillRect(b.x, b.y, b.size, b.size);
+  });
+
+  ctx.shadowBlur = 0;
+}
+
+// GAME LOOP
+function loop() {
+  if (!running || paused) return;
+
+  update();
+  draw();
+
+  if (running && !paused) {
+    requestAnimationFrame(loop);
+  }
+}
+
+// GAME OVER
+function endGame() {
+  if (!running) return;
+
+  running = false;
+
+  let finalScore = Math.floor(score / 5);
+
+  if (finalScore > best) {
+    best = finalScore;
+    localStorage.setItem("neonBest", best);
+  }
+
+  document.getElementById("best").textContent = best;
+
+  document.getElementById("overlay").innerHTML = `
+    <h2 style="color:#ff2266">GAME OVER!</h2>
+    <h3>Score: ${finalScore}</h3>
+    <h3>Best: ${best}</h3>
+    <button onclick="startGame()">PLAY AGAIN</button>
+    <button onclick="goMainMenu()">MAIN MENU</button>
+  `;
+
+  document.getElementById("overlay").classList.remove("hidden");
+}
+</script>
+
+</body>
+</html>
